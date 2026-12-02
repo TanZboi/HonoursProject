@@ -13,7 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # Libraries whose versions affect results. Missing ones (gsplat and sam2 on the Mac)
 # are recorded as null.
-TRACKED_PACKAGES = ["seg3d", "numpy", "scipy", "scikit-learn", "torch", "gsplat", "sam2"]
+TRACKED_PACKAGES = ["seg3d", "numpy", "scipy", "scikit-learn", "torch", "gsplat", "SAM-2"]
 
 
 def sha256_file(path: str | Path, chunk_bytes: int = 1 << 24) -> str:

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,7 @@ version = "0.0.1"
 description = "Segment a finished 3D Gaussian splat into objects, using only the splat file."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
 # Core dependencies: all permissive licences (see THIRD_PARTY_NOTICES.md).
 # No GPL/AGPL packages are allowed (SPEC 3.2 rule 2), so there is no plyfile here:
 # the PLY reader/writer is written by hand in seg3d/io/ply.py.
@@ -30,7 +30,8 @@ dependencies = [
 # on the MacBook. Record the exact gsplat version and sam2 commit in DECISIONS.md.
 gpu = [
     "gsplat>=1.5,<2",
-    "sam2 @ git+https://github.com/facebookresearch/sam2.git",
+    # The sam2 repo names its package "SAM-2". Pinned to the commit first installed (2 Dec 2026).
+    "SAM-2 @ git+https://github.com/facebookresearch/sam2.git@2b90b9f5ceec907a1c18123530e92e794ad901a4",
 ]
 dev = ["pytest>=7.4"]
 
