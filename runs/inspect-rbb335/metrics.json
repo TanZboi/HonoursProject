@@ -1,0 +1,111 @@
+{
+  "command": "inspect",
+  "count": 4631445,
+  "format": "binary_little_endian",
+  "sh_degree": 3,
+  "n_properties": 59,
+  "properties": [
+    "f_dc_0:float",
+    "f_dc_1:float",
+    "f_dc_2:float",
+    "f_rest_0:float",
+    "f_rest_1:float",
+    "f_rest_10:float",
+    "f_rest_11:float",
+    "f_rest_12:float",
+    "f_rest_13:float",
+    "f_rest_14:float",
+    "f_rest_15:float",
+    "f_rest_16:float",
+    "f_rest_17:float",
+    "f_rest_18:float",
+    "f_rest_19:float",
+    "f_rest_2:float",
+    "f_rest_20:float",
+    "f_rest_21:float",
+    "f_rest_22:float",
+    "f_rest_23:float",
+    "f_rest_24:float",
+    "f_rest_25:float",
+    "f_rest_26:float",
+    "f_rest_27:float",
+    "f_rest_28:float",
+    "f_rest_29:float",
+    "f_rest_3:float",
+    "f_rest_30:float",
+    "f_rest_31:float",
+    "f_rest_32:float",
+    "f_rest_33:float",
+    "f_rest_34:float",
+    "f_rest_35:float",
+    "f_rest_36:float",
+    "f_rest_37:float",
+    "f_rest_38:float",
+    "f_rest_39:float",
+    "f_rest_4:float",
+    "f_rest_40:float",
+    "f_rest_41:float",
+    "f_rest_42:float",
+    "f_rest_43:float",
+    "f_rest_44:float",
+    "f_rest_5:float",
+    "f_rest_6:float",
+    "f_rest_7:float",
+    "f_rest_8:float",
+    "f_rest_9:float",
+    "opacity:float",
+    "rot_0:float",
+    "rot_1:float",
+    "rot_2:float",
+    "rot_3:float",
+    "scale_0:float",
+    "scale_1:float",
+    "scale_2:float",
+    "x:float",
+    "y:float",
+    "z:float"
+  ],
+  "extra_properties": [],
+  "nonfinite_rows": 0,
+  "bounds_min": [
+    -67.2795,
+    -63.8924,
+    -67.5527
+  ],
+  "bounds_max": [
+    67.576,
+    67.4097,
+    67.9717
+  ],
+  "bounds_p01": [
+    -4.0469,
+    -1.3115,
+    -4.4276
+  ],
+  "bounds_p99": [
+    5.0052,
+    1.7945,
+    5.3263
+  ],
+  "opacity": {
+    "min": 0.0,
+    "median": 0.0499,
+    "mean": 0.0747,
+    "max": 0.9544,
+    "fraction_above_half": 0.0031
+  },
+  "scale": {
+    "median_per_axis": [
+      0.00286,
+      0.0029,
+      0.00296
+    ],
+    "max_per_axis": [
+      1036.06814,
+      2525.45384,
+      284.45394
+    ],
+    "largest_axis_p50": 0.01159,
+    "largest_axis_p99": 0.13178
+  }
+}
