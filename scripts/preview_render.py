@@ -123,14 +123,19 @@ def render_views(gaussians, cameras, width, height, fov_deg, device):
 
     means, quats, scales, opacities, sh, degree = gaussians
     K = torch.tensor(intrinsics(width, height, fov_deg), dtype=torch.float32, device=device)[None]
-    white = torch.ones(1, 3, device=device)
+    background = 1.0  # white
     images = []
     for name, view in cameras:  # one camera at a time keeps memory low
         viewmat = torch.tensor(view, dtype=torch.float32, device=device)[None]
+        # gsplat returns the colour already multiplied by alpha (how much of each pixel
+        # the Gaussians cover). We add the background ourselves for the uncovered part:
+        #     pixel = rgb + (1 - alpha) * background
+        # (gsplat 1.5.3's own `backgrounds` option fails with its default packed mode.)
         rgb, alpha, _ = rasterization(
             means, quats, scales, opacities, sh, viewmat, K, width, height,
-            sh_degree=degree, backgrounds=white, near_plane=0.01,
+            sh_degree=degree, near_plane=0.01,
         )
+        rgb = rgb + (1 - alpha) * background
         pixels = (rgb[0].clamp(0, 1).cpu().numpy() * 255).round().astype(np.uint8)
         images.append((name, Image.fromarray(pixels)))
     return images
