@@ -374,6 +374,60 @@ def masks(
     run.close()
 
 
+def vote_weights(
+    splat: tyro.conf.Positional[Path],
+    cameras: Path,
+    run_dir: Path,
+    limit: int | None = None,
+    config: Path | None = None,
+    override: list[str] = [],
+) -> None:
+    """Per-view voting weights: how much each Gaussian contributes to each SAM 2 mask.
+
+    Reads <run-dir>/masks/<view>.npz (from `seg3d masks` with the same --run-dir) and writes
+    <run-dir>/votes/<view>.npz. Views that already have votes are skipped, so it can be resumed.
+    This is part 3b of M3; merging the masks into 3D objects (3c) uses these files.
+    """
+    _require_cuda()
+    from seg3d.masks import load_mask_file
+    from seg3d.render import GpuSplat
+    from seg3d.utils.seed import set_seed
+    from seg3d.voting import load_votes, save_votes, view_weights
+
+    cfg = load_config(config, override)
+    set_seed(cfg.seed)
+    run = RunLog(run_dir, "vote-weights")
+    log = lambda m: (print(m), run.log(m))
+    cams = load_cameras(cameras)[:limit]
+    votes_dir = run.run_dir / "votes"
+    votes_dir.mkdir(exist_ok=True)
+    todo = [c for c in cams if not (votes_dir / f"{c.id}.npz").exists()]
+    log(f"{len(cams) - len(todo)} of {len(cams)} views already have votes; doing {len(todo)}")
+
+    with stage("load", run.stages):
+        gpu = GpuSplat.from_scene(SplatScene.from_ply(splat)) if todo else None
+    with stage("weights", run.stages):
+        for n, cam in enumerate(todo, start=1):
+            ids, _ = load_mask_file(run.run_dir / "masks" / f"{cam.id}.npz")
+            votes = view_weights(gpu, cam, ids, cfg.voting.eps, cfg.render.channel_chunk)
+            save_votes(votes_dir / f"{cam.id}.npz", votes)
+            log(f"[{n}/{len(todo)}] {cam.id}: {int(ids.max())} masks, {len(votes['gauss']):,} weights >= {cfg.voting.eps}")
+
+    # Summary over every view's saved votes.
+    sizes, files = [], 0
+    for cam in cams:
+        v = load_votes(votes_dir / f"{cam.id}.npz")
+        sizes.append(len(v["gauss"]))
+        files += (votes_dir / f"{cam.id}.npz").stat().st_size
+    summary = {"n_views": len(cams), "generated": len(todo), "eps": cfg.voting.eps,
+               "weights_per_view": {"mean": int(np.mean(sizes)), "min": int(np.min(sizes)), "max": int(np.max(sizes))},
+               "total_weights": int(np.sum(sizes)), "votes_folder_mb": round(files / 2**20, 1)}
+    log(str(summary))
+    run.write_metrics(summary)
+    run.write_provenance(cfg.to_dict(), input_files=[splat, cameras])
+    run.close()
+
+
 def coverage(
     splat: tyro.conf.Positional[Path],
     cameras: Path,
@@ -429,6 +483,7 @@ COMMANDS = {
     "render": render,
     "coverage": coverage,
     "masks": masks,
+    "vote-weights": vote_weights,
 }
 
 

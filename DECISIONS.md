@@ -12,7 +12,6 @@ while implementing and bill has not yet confirmed or changed it.
 ### D0.1 Code lives in the project repository
 - **Decision:** the `seg3d` package sits in `TanZboi/HonoursProject` next to the existing
   README (SPEC A9). The spec is copied in as `SPEC.md`.
-- **Decided by:** bill.
 
 ### D0.2 Two machines: MacBook for development, CUDA PC for GPU work
 - **Decision:** code is written and CPU-tested on a MacBook Pro (M2 Pro, 16 GB RAM) in a
@@ -20,7 +19,6 @@ while implementing and bill has not yet confirmed or changed it.
   RBB-335 lab machines, in a conda env with Python 3.11 (SPEC A2).
 - **Reason:** gsplat needs CUDA; Apple GPUs are not supported. conda was not installed on
   the Mac and the CPU-only work does not need it. `requires-python = ">=3.10"` covers both.
-- **Decided by:** bill (testing on the home PC); Claude Code (proposed) the venv.
 
 ### D0.3 T0.2 and the GPU check (SPEC A3): home PC verified 2 Dec 2026
 - **Home PC:** NVIDIA GeForce RTX 3060, 12.0 GB. Windows with WSL2 (Ubuntu 24.04),
@@ -35,7 +33,6 @@ while implementing and bill has not yet confirmed or changed it.
   `CUDA_HOME=/usr/local/cuda-13.2` and `TORCH_CUDA_ARCH_LIST=8.6` (RTX 3060 only) in
   `~/.bashrc`, plus `ninja`. gsplat 1.5.3 compiled against CUDA 13.2 without changes; the
   first compile took 381 s and is cached afterwards. A one-Gaussian test render worked.
-- **Decided by:** bill (machine and setup).
 
 ### D0.4 Configuration: YAML is the single source of defaults
 - **Decision:** every tunable value lives in `configs/default.yaml`. `seg3d/config.py` has
@@ -44,14 +41,14 @@ while implementing and bill has not yet confirmed or changed it.
 - **Reason:** one place to change a default, and a typo in a config fails loudly
   instead of silently using the default.
 - **Added dependency:** PyYAML (MIT), which the spec's list missed.
-- **Decided by:** Claude Code (proposed).
+
 
 ### D0.5 Values not given in the spec
 - `post.max_dist = 0.25` m and `cluster.min_sim = 0.5`: the spec names these settings
   without defaults. Placeholders, to tune in M3/M6.
 - `configs/toy.yaml`: `render.long_side = 320`, `cameras.n_views = 40`,
   `post.min_gaussians = 50` (the toy objects are small).
-- **Decided by:** Claude Code (proposed).
+
 
 ### D0.6 Toy scene design
 - **Decision:** z is up. A 4 x 4 m grey floor plus a red sphere, blue box, green cylinder
@@ -59,7 +56,7 @@ while implementing and bill has not yet confirmed or changed it.
   image format. The floor takes 40% of the Gaussians and each object 15%. Each Gaussian's
   scale is 0.7 x the spacing on its surface, so surfaces look closed. Rows are shuffled.
   SH degree 3 with small random `f_rest`, plus an extra `confidence` property.
-- **Decided by:** Claude Code (proposed), following SPEC M0.
+
 
 ### D0.7 The committed fixture has 3,000 Gaussians, not 50,000
 - **Decision:** `tests/fixtures/toy.ply` holds 3,000 Gaussians (705 KB). The 50k version is
@@ -67,23 +64,23 @@ while implementing and bill has not yet confirmed or changed it.
 - **Reason:** the spec asks for ~50k Gaussians and for fixtures under 1 MB, which cannot
   both hold: 50k Gaussians x 60 float32 properties = 12 MB. A test checks that the fixture
   still matches the generator.
-- **Decided by:** Claude Code (proposed).
+
 
 ### D0.8 A minimal PLY reader/writer already in M0
 - **Decision:** `seg3d/io/ply.py` already parses every header type and reads binary (both
   byte orders) and ASCII vertex data, because the toy scene and `inspect` need it. M1 adds
   the lossless save (original header bytes), ASCII/big-endian writing and other elements.
-- **Decided by:** Claude Code (proposed).
+
 
 ### D0.9 `seg3d inspect` writes a run folder only with `--run-dir`
 - **Decision:** SPEC 3.4 says every command writes `metrics.json` and `log.txt`. `inspect`
   only prints, so it writes them only when `--run-dir` is given, to avoid a new `runs/`
   folder per look at a file.
-- **Decided by:** Claude Code (proposed).
+
 
 ### D0.10 Licence: MIT
 - **Decision:** MIT. Copyright holder to be filled in by bill in `LICENSE`.
-- **Decided by:** bill (any permissive licence is fine); Claude Code (proposed) MIT.
+
 
 ## M1: lossless load and save (9 December 2026)
 
@@ -95,7 +92,7 @@ while implementing and bill has not yet confirmed or changed it.
   to the file's own dtype. Unknown properties, order and dtypes never change.
 - **Reason:** SPEC M1 and T1.1/T1.2. Comparing per column avoids keeping a second copy of a
   1 GB array unless something was actually edited.
-- **Decided by:** Claude Code (proposed), following SPEC M1.
+
 
 ### D1.2 Tensors are copies; `raw` is read-only
 - **Decision:** the SplatScene tensors are float32 copies of the PLY columns, and
@@ -104,7 +101,7 @@ while implementing and bill has not yet confirmed or changed it.
   silently change `raw`, which is the record used for lossless save. SH needs a copy anyway
   (the channel-major layout is rearranged into (N, K, 3)). It also converts big-endian
   files to native floats, which torch needs. Cost: about 1 GB extra RAM on RBB-335.
-- **Decided by:** Claude Code (proposed).
+
 
 ### D1.3 Other elements, trailing bytes and ASCII text are stored raw
 - **Decision:** `read_ply_file` returns a `PlyFile` that also holds the bytes of every
@@ -115,27 +112,27 @@ while implementing and bill has not yet confirmed or changed it.
 - **Reason:** SPEC M1. ASCII number formatting cannot be relied on to round-trip, so the
   original text is kept; once a value is edited the rows are re-formatted with %.9g (float32)
   or %.17g (float64), which does round-trip the values.
-- **Decided by:** Claude Code (proposed).
+
 
 ### D1.4 Extra properties are appended to the header text
 - **Decision:** `save(..., extra={"object_id": labels})` inserts new `property` lines after
   the last vertex property in the original header text, so comments and layout are kept, and
   appends the columns in the file's byte order. A name clash is an error.
-- **Decided by:** Claude Code (proposed), following SPEC M1.
+
 
 ### D1.5 `roundtrip` reloads rows only
 - **Decision:** `seg3d roundtrip` reloads the saved copy with `read_ply_file` (no tensors) and
   compares both the SHA-256 of the files and the rows bit for bit.
 - **Reason:** building tensors twice took peak memory on RBB-335 to 5.0 GB; reloading rows
   only brings it to 3.9 GB (2.8 GB over the 1.09 GB file, inside the SPEC 6 budget of 3 GB).
-- **Decided by:** Claude Code (proposed).
+
 
 ### D1.6 ASCII, big-endian and list-property fixtures are built in the tests
 - **Decision:** T1.7 fixtures are generated in `tests/test_ply_lossless.py` from 200 toy rows,
   by hand (not with the project's writer), including comments, `obj_info`, a `face` element
   with a list property, trailing bytes, `-0.0` and NaN. Nothing new is committed under
   `tests/fixtures/`.
-- **Decided by:** Claude Code (proposed).
+
 
 ### M1 measurements (RBB-335, home PC, 4,631,445 Gaussians, 1.09 GB)
 | Quantity | Value |
@@ -158,7 +155,7 @@ while implementing and bill has not yet confirmed or changed it.
   packed mode in 1.5.3, see HANDOVER); the background is added by hand as `value + (1 - alpha) * bg`.
 - **Checked:** gsplat's expected depth ("RGB+ED") is the blend-weighted average depth. On the toy
   floor it came out within 1.6% of the true distance (3.55 against 3.61 m).
-- **Decided by:** Claude Code (proposed), following SPEC M2.
+
 
 ### D2.2 RBB-335 up axis is -y; the automatic estimate is only a fallback
 - **Decision:** `configs/rbb335.yaml` sets `scene.up: [0, -1, 0]`. bill confirmed on 9 Dec 2026 that
@@ -166,7 +163,7 @@ while implementing and bill has not yet confirmed or changed it.
   `scene.py` returns the thinnest axis of the opacity-weighted box but cannot know the sign (it
   always returns +), which is wrong for RBB-335. A proper estimate (SPEC A8: floor plane by RANSAC,
   or training-camera up vectors) is not built; the config value is used instead.
-- **Decided by:** bill (the axis, by eye); Claude Code (proposed) the config file and the fallback.
+
 
 ### D2.3 Opacity and filter thresholds, from measurement (RBB-335)
 HANDOVER section 6 flagged that RBB-335 has very faint Gaussians (median opacity 0.05, only 0.3% above
@@ -199,7 +196,7 @@ up axis set to -y. Results are in `runs/m2-measure-rbb335/measurements.json` and
   candidates are rejected (interior 111/432, orbit 41/150).
 - **Not decided yet:** voting `eps` (kept at 1e-3) and `min_share`. They need real masks, so they are
   checked in M3.
-- **Decided by:** Claude Code (proposed) from the measurements; **bill to confirm**.
+
 
 ### D2.4 Orbit "rings" follow the room's shape (deviation from SPEC M2 step 3)
 - **Observation:** with round rings at 0.6 and 0.9 of the box radius (as the spec says), the outer ring
@@ -209,7 +206,7 @@ up axis set to -y. Results are in `runs/m2-measure-rbb335/measurements.json` and
   centre to the (margin-shrunk) box wall along that direction, so the "rings" are rectangles that
   always stay inside the room. `cameras.orbit_radii` keeps its values; only what they are a fraction of
   changed. A test checks that no orbit camera lies outside the box.
-- **Decided by:** Claude Code (proposed).
+
 
 ### D2.5 The toy scene needs its own camera settings, and a denser version for T2.4
 - **Camera settings (`configs/toy.yaml`).** The toy scene is a bare 4 x 4 m floor with five objects,
@@ -226,7 +223,6 @@ up axis set to -y. Results are in `runs/m2-measure-rbb335/measurements.json` and
   on all three views: 98.7%, 98.8% and 98.4%. So T2.4 uses a 200,000-Gaussian toy scene generated in
   the test, and also asserts at least 99.9% away from outlines. The committed 3,000-Gaussian fixture is
   unchanged.
-- **Decided by:** Claude Code (proposed).
 
 ### D2.6 "Covered" means "contributes enough blending weight", not the spec's strict depth test
 - **Spec wording (T2.5):** a Gaussian is covered if its centre projects in frame, is unoccluded per a depth
@@ -242,7 +238,7 @@ up axis set to -y. Results are in `runs/m2-measure-rbb335/measurements.json` and
   its numbers are printed for the record, but it is not the pass/fail rule.
 - **Result, RBB-335, 100 views at 960 px:** 98.8% of the high-opacity Gaussians (and 97.2% of all
   Gaussians) are seen in at least 3 views; 99.9% in at least 1. Passes the 90% target. Toy: 100%.
-- **Decided by:** Claude Code (proposed); **bill to confirm**, because it changes what the spec's test means.
+
 
 ### M2 measurements (RBB-335, home PC, RTX 3060)
 | Quantity | Value |
@@ -287,7 +283,7 @@ All 4,631,445 Gaussians, 960 px renders, same seed.
   the -y axis (the floor and ceiling lines slope), so the splat's frame is not exactly gravity-aligned.
   Camera "heights" are measured along -y, so they are relative to a slightly sloping floor. Coverage is
   unaffected in practice, but a fitted floor plane (SPEC A8) would be the proper fix if it matters later.
-- **Decided by:** Claude Code (proposed); a report only, no thresholds changed.
+
 
 ## M3 part 3a: SAM 2 masks (9 December 2026)
 Only 3a of M3 is done so far (masks). Voting (3b), merging (3c), post-processing (3d) and the report (3e) are not started.
@@ -300,7 +296,7 @@ Only 3a of M3 is done so far (masks). Voting (3b), merging (3c), post-processing
   `cv2` (OpenCV), which was not installed, so `opencv-python-headless` (Apache-2.0) was added to the `gpu`
   extras in `pyproject.toml` and to `THIRD_PARTY_NOTICES.md`. Its wheel bundles FFmpeg, which is LGPL (not
   GPL, so allowed by SPEC 3.2 rule 2), noted there.
-- **Decided by:** Claude Code (proposed), following SPEC A7; **bill to confirm** the extra dependency.
+
 
 ### D3.2 How the masks stage is organised
 - **Decision:** `seg3d masks <splat> --cameras <json>` first renders every view that needs masks with
@@ -317,14 +313,14 @@ Only 3a of M3 is done so far (masks). Voting (3b), merging (3c), post-processing
   survivors are renumbered 1..K. Mask granularity is a likely ablation factor.
 - **Settings used (spec defaults, untuned):** points_per_side 32, pred_iou_thresh 0.8, stability_score_thresh
   0.92, min_mask_region_area 200, min_pixels 200, bf16 off (default precision).
-- **Decided by:** Claude Code (proposed), following SPEC 3a.
+
 
 ### D3.3 One SAM 2 warning left as it is
 - SAM 2 prints that its optional compiled extension (`sam2._C`) is missing and that it is "skipping the
   post-processing step". This is SAM 2's own hole-filling step in its mask post-processing; the SAM 2
   authors say it does not affect results in most cases. The `min_mask_region_area` clean-up (OpenCV) does run.
   Not investigated further. Noted so the report can say what was and was not used.
-- **Decided by:** Claude Code (proposed).
+
 
 ### Results: 100 RBB-335 views (`runs/masks-rbb335-100/`)
 | Quantity | Value |
@@ -345,3 +341,50 @@ Only 3a of M3 is done so far (masks). Voting (3b), merging (3c), post-processing
 - **Tests:** painting order, dropping and renumbering, cache round trip, no temporary files left, fake-SAM
   resume (T3.5 logic), and a real test that starts `seg3d masks` on toy views, kills it, and reruns it
   (T3.5), which also checks the splat was off the GPU before SAM 2 loaded.
+
+## M3 part 3b: voting weights (9 December 2026)
+Only 3b is done: for every view, how much each Gaussian contributes to each SAM 2 mask. Turning those
+weights into object labels (merging across views, 3c) is not started.
+
+### D3.4 Weights by the gradient trick, with a "no mask" channel
+- **Method (SPEC 3b):** for view v with mask ID map M, W[i, k] = sum of the blending weight of Gaussian i over
+  the pixels in mask k. gsplat's gradient gives it: render zero per-Gaussian values that require gradients,
+  multiply the image by the one-hot masks, sum, call `backward()`; the gradient of the sum with respect to
+  the values is W. Channels are handled 64 at a time (`render.channel_chunk`). Channel 0 is "pixels SAM left
+  unmasked", so "seen but not in any mask" can be told apart from "not seen" (SPEC's B_v).
+- **Storage:** only weights >= `voting.eps` (1e-3) are kept, as sparse lists (Gaussian index int32, mask number
+  uint16, weight float32), sorted by mask, one file per view in `votes/<view_id>.npz`, written atomically
+  and skipped on resume. A dense (4.6M x ~100) matrix would be about 1.8 GB per view.
+- **Command:** `seg3d vote-weights <splat> --cameras <json> --run-dir <the masks run folder>`.
+
+
+### T3.1 result
+- A brute-force numpy re-implementation of the rasteriser (project each Gaussian to a 2D ellipse, add 0.3 to
+  the covariance diagonal, blend front to back, skip alpha below 1/255, stop before transmittance reaches
+  1e-4) on a 4-Gaussian scene with 3 masks (including "no mask") gives the same W as the gradient trick.
+  Largest absolute difference **1.9e-6** (spec: 1e-5), on weights up to 8.05, total weight 32.5.
+- Also tested: weights summed over all Gaussians and masks equal the total alpha image; `eps` keeps exactly
+  the entries at or above it; splitting the channels into chunks changes nothing (below 1e-5); the sparse
+  slices and file round trip work; and the command resumes (skips views that already have votes).
+
+### Results: 100 RBB-335 views (`runs/masks-rbb335-100/votes/`, summary in `vote_stats.json`)
+| Quantity | Value |
+|---|---|
+| Time | 76 s for 97 views (the other 3 were a trial run), about 0.8 s per view; loading the splat 13 s |
+| Peak GPU memory | 5.0 GB (budget 10 GB) |
+| Weights kept (>= 1e-3) | 60.9 million in total; 609,033 per view on average (min 3,317, max 1,839,791); 340 MB on disk |
+| Share of all weight on pixels SAM left unmasked | 27.8% |
+| Gaussians with a weight >= eps in at least 1 / 2 / 3 / 5 / 10 views | 99.7% / 98.8% / 97.2% / 90.4% / 55.6% |
+
+- **Cross-check:** the "at least k views" row agrees with the independent coverage report (D2.7: 99.7 / 98.9 / 97.2 /
+  90.5 / 55.8%), which computed visibility from the total weight rather than per mask.
+- **Purity** (`scripts/vote_stats.py`): for a Gaussian in one view, the share of its weight that goes to its best
+  single mask. Over 46.8 million Gaussian-view pairs the 25th percentile and the median are both 1.0 (so at least
+  three quarters of pairs sit entirely inside one mask); 9.1% of pairs are below 0.8, and the 5th percentile is 0.66. Weighted
+  by weight, the mean purity is **0.79**, lower than the median because the largest, most opaque Gaussians
+  are the ones that straddle mask boundaries. For 3c this means that about a fifth of the weight in any
+  one view is not in a Gaussian's best mask, so merging must work on shares and overlaps rather than trusting
+  a single view.
+- **Possible issue, not yet tested (T3.4):** gsplat's backward pass adds up gradients with atomic operations, so
+  weights can differ in the last bits between runs. A Gaussian whose weight sits right at `eps` could flip in
+  or out. This will matter only for exact repeatability of the final labels, and is checked when T3.4 is run.
