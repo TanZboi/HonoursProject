@@ -39,6 +39,11 @@ class CamerasConfig:
     min_coverage: float
     min_depth: float
     max_near_fraction: float
+    oversample: int
+    box_quantile: float
+    target_top_fraction: float
+    centre_radius: float
+    max_centre_mass: float
     exclude_radius: float
     exclude_angle_deg: float
 
@@ -46,6 +51,7 @@ class CamerasConfig:
 @dataclass
 class MasksConfig:
     model: str
+    checkpoint_dir: str
     points_per_side: int
     pred_iou_thresh: float
     stability_score_thresh: float

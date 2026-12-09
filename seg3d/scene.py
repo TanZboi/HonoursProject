@@ -138,3 +138,64 @@ class SplatScene:
             trailer=self.source.trailer,
         )
         write_ply_file(path, with_extra_columns(ply, extra or {}), overwrite=overwrite)
+
+
+# ---------------------------------------------------------------- geometry helpers (M2)
+
+def weighted_quantiles(values: np.ndarray, weights: np.ndarray, qs) -> np.ndarray:
+    """Quantiles of `values` where each value counts `weights[i]` times.
+
+    Sort by value, take the running total of the weights (scaled to 0..1), and read off
+    where that total crosses each q. With equal weights this is an ordinary percentile.
+    """
+    order = np.argsort(values)
+    cumulative = np.cumsum(weights[order].astype(np.float64))
+    cumulative /= cumulative[-1]
+    return np.interp(qs, cumulative, values[order])
+
+
+def up_frame(up) -> np.ndarray:
+    """3x3 matrix whose rows are two horizontal unit vectors (e1, e2) and the up vector.
+
+    `frame @ p` gives a point's coordinates as (horizontal 1, horizontal 2, height), and
+    `frame.T @ q` goes back to world coordinates.
+    """
+    up = np.asarray(up, dtype=np.float64)
+    up = up / np.linalg.norm(up)
+    helper = np.array([1.0, 0, 0]) if abs(up[0]) < 0.9 else np.array([0, 1.0, 0])
+    e1 = np.cross(up, helper)
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(up, e1)
+    return np.stack([e1, e2, up])
+
+
+def estimate_up(scene: "SplatScene") -> np.ndarray:
+    """Guess the up axis as the thinnest axis of the scene (a room is flatter than it is wide).
+
+    This finds the AXIS but not the SIGN: it always returns the positive direction, and for
+    RBB-335 that is upside down (the true up is -y). So treat it as a fallback and set
+    `scene.up` in the config when you know better (SPEC A8; see DECISIONS.md D2.2).
+    """
+    means = scene.means.numpy().astype(np.float64)
+    weights = torch.sigmoid(scene.opacity_logit).numpy()
+    spans = []
+    for axis in range(3):
+        lo, hi = weighted_quantiles(means[:, axis], weights, [0.01, 0.99])
+        spans.append(hi - lo)
+    up = np.zeros(3)
+    up[int(np.argmin(spans))] = 1.0
+    return up
+
+
+def robust_box(scene: "SplatScene", frame: np.ndarray, quantile: float = 0.01) -> tuple[np.ndarray, np.ndarray]:
+    """Box (lo, hi) in `frame` coordinates holding the central part of the splat.
+
+    Uses the `quantile` to `1 - quantile` range of each local axis, with each Gaussian
+    weighted by its opacity, so far-away faint floaters do not stretch the box.
+    """
+    local = scene.means.numpy().astype(np.float64) @ frame.T
+    weights = torch.sigmoid(scene.opacity_logit).numpy()
+    lo, hi = np.empty(3), np.empty(3)
+    for axis in range(3):
+        lo[axis], hi[axis] = weighted_quantiles(local[:, axis], weights, [quantile, 1 - quantile])
+    return lo, hi

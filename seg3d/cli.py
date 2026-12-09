@@ -11,9 +11,12 @@ import tyro
 from scipy.special import expit  # numerically stable sigmoid
 
 from seg3d.config import load_config
+from seg3d.cameras import (contact_sheet, coverage_maps, coverage_report, generate_cameras, load_cameras, save_cameras,
+                           scene_geometry, topdown_plot)
 from seg3d.io.ply import bitwise_differences, read_ply, read_ply_file, sh_degree_from_properties
+from seg3d.masks import checkpoint_path
 from seg3d.scene import SplatScene
-from seg3d.utils.runlog import RunLog, sha256_file
+from seg3d.utils.runlog import RunLog, default_run_dir, sha256_file
 from seg3d.utils.timing import stage
 
 # Properties a standard 3DGS PLY contains. Anything else is reported as "extra".
@@ -198,10 +201,234 @@ def export_ply(
         run.close()
 
 
+def _require_cuda() -> None:
+    import torch
+
+    if not torch.cuda.is_available():
+        raise SystemExit("This command renders with gsplat, which needs an NVIDIA GPU with CUDA.")
+
+
+def cameras(
+    splat: tyro.conf.Positional[Path],
+    config: Path | None = None,
+    run_dir: Path | None = None,
+    override: list[str] = [],
+    exclude: Path | None = None,
+    seed: int | None = None,
+) -> None:
+    """Generate and filter virtual cameras: cameras.json, a contact sheet and a top-down plot.
+
+    `--override cameras.n_views=100` changes any config value. `--exclude` takes a
+    cameras.json of held-out views; virtual views near them are dropped.
+    """
+    _require_cuda()
+    from seg3d.render import GpuSplat
+    from seg3d.utils.seed import set_seed
+
+    cfg = load_config(config, override)
+    set_seed(cfg.seed if seed is None else seed)
+    run = RunLog(run_dir or default_run_dir("cameras"), "cameras")
+    with stage("load", run.stages):
+        scene = SplatScene.from_ply(splat)
+        gpu = GpuSplat.from_scene(scene)
+    heldout = load_cameras(exclude) if exclude else None
+
+    with stage("cameras", run.stages):
+        cams, report = generate_cameras(scene, gpu, cfg, heldout=heldout, seed=seed, log=lambda m: (print(m), run.log(m)))
+    save_cameras(cams, run.run_dir / "cameras.json")
+    with stage("previews", run.stages):
+        contact_sheet(gpu, cams, run.run_dir / "cameras_preview.jpg")
+        topdown_plot(scene, cams, scene_geometry(scene, cfg), run.run_dir / "cameras_topdown.png")
+
+    print(f"Wrote {len(cams)} cameras to {run.run_dir}")
+    run.write_metrics(report)
+    run.write_provenance(cfg.to_dict(), input_files=[splat] + ([exclude] if exclude else []))
+    run.close()
+
+
+def render(
+    splat: tyro.conf.Positional[Path],
+    cameras: Path,
+    what: str = "rgb,depth,alpha",
+    values: Path | None = None,
+    limit: int | None = None,
+    config: Path | None = None,
+    run_dir: Path | None = None,
+    override: list[str] = [],
+) -> None:
+    """Render images for the cameras in a cameras.json.
+
+    `--what` is a comma list of rgb, depth, alpha, values. `values` needs `--values file.npy`
+    holding an (N, C) per-Gaussian array; it is written per view as float16 .npy plus a
+    preview PNG of its first three channels.
+    """
+    _require_cuda()
+    import torch
+    from PIL import Image
+
+    from seg3d.render import GpuSplat, render_depth, render_rgb, render_values
+
+    wanted = {w.strip() for w in what.split(",") if w.strip()}
+    if unknown := wanted - {"rgb", "depth", "alpha", "values"}:
+        raise SystemExit(f"Unknown --what entries {sorted(unknown)}")
+    if ("values" in wanted) != (values is not None):
+        raise SystemExit("`values` in --what and --values <npy> must be given together")
+
+    cfg = load_config(config, override)
+    run = RunLog(run_dir or default_run_dir("render"), "render")
+    cams = load_cameras(cameras)[:limit]
+    with stage("load", run.stages):
+        gpu = GpuSplat.from_scene(SplatScene.from_ply(splat))
+        value_array = torch.as_tensor(np.load(values), dtype=torch.float32) if values else None
+
+    def save_png(array: np.ndarray, path: Path) -> None:
+        Image.fromarray((np.clip(array, 0, 1) * 255).round().astype(np.uint8)).save(path)
+
+    with stage("render", run.stages):
+        for cam in cams:
+            if "rgb" in wanted or "alpha" in wanted:
+                rgb, alpha = render_rgb(gpu, [cam], background=cfg.render.bg_rgb)
+                if "rgb" in wanted:
+                    save_png(rgb[0].cpu().numpy(), run.run_dir / f"{cam.id}_rgb.png")
+                if "alpha" in wanted:
+                    save_png(alpha[0].cpu().numpy(), run.run_dir / f"{cam.id}_alpha.png")
+            if "depth" in wanted:
+                depth, alpha = render_depth(gpu, [cam])
+                depth = depth[0].cpu().numpy()
+                np.save(run.run_dir / f"{cam.id}_depth.npy", depth.astype(np.float32))
+                covered = alpha[0].cpu().numpy() > 0.5
+                top = np.percentile(depth[covered], 98) if covered.any() else 1.0
+                save_png(np.where(covered, depth / top, 0.0), run.run_dir / f"{cam.id}_depth.png")
+            if "values" in wanted:
+                image, _ = render_values(gpu, [cam], value_array, background=cfg.render.bg_values,
+                                         channel_chunk=cfg.render.channel_chunk)
+                image = image[0].detach().cpu().numpy()
+                np.save(run.run_dir / f"{cam.id}_values.npy", image.astype(np.float16))
+                preview = image[..., :3]
+                lo, hi = preview.min(), preview.max()
+                save_png((preview - lo) / max(hi - lo, 1e-8), run.run_dir / f"{cam.id}_values.png")
+
+    print(f"Rendered {len(cams)} views ({', '.join(sorted(wanted))}) to {run.run_dir}")
+    run.write_metrics({"n_views": len(cams), "what": sorted(wanted)})
+    run.write_provenance(cfg.to_dict(), input_files=[splat, cameras] + ([values] if values else []))
+    run.close()
+
+
+def masks(
+    splat: tyro.conf.Positional[Path],
+    cameras: Path,
+    limit: int | None = None,
+    config: Path | None = None,
+    run_dir: Path | None = None,
+    override: list[str] = [],
+) -> None:
+    """Render the camera views, then run SAM 2 on each to get masks (cached, resumable).
+
+    Writes views/<id>.png, masks/<id>.npz and overlays/<id>.jpg into the run folder. Views
+    that already have masks there are skipped, so you can stop it and run the same command again.
+    The splat is freed from the GPU before SAM 2 is loaded.
+    """
+    _require_cuda()
+    import gc
+
+    import torch
+    from PIL import Image
+
+    from seg3d.masks import build_generator, run_masks, summarise_cached
+    from seg3d.render import GpuSplat, render_rgb
+    from seg3d.utils.seed import set_seed
+
+    cfg = load_config(config, override)
+    set_seed(cfg.seed)
+    run = RunLog(run_dir or default_run_dir("masks"), "masks")
+    log = lambda m: (print(m), run.log(m))
+    cams = load_cameras(cameras)[:limit]
+    views_dir = run.run_dir / "views"
+    views_dir.mkdir(exist_ok=True)
+
+    # Stage 1: render the views that still need masks, with the splat on the GPU.
+    need = [c for c in cams if not (run.run_dir / "masks" / f"{c.id}.npz").exists()
+            and not (views_dir / f"{c.id}.png").exists()]
+    with stage("render", run.stages):
+        if need:
+            gpu = GpuSplat.from_scene(SplatScene.from_ply(splat))
+            for cam in need:
+                rgb, _ = render_rgb(gpu, [cam], background=cfg.render.bg_rgb)
+                Image.fromarray((rgb[0].cpu().numpy() * 255).round().astype(np.uint8)).save(views_dir / f"{cam.id}.png")
+            del gpu  # the splat must not share the GPU with SAM 2
+        gc.collect()
+        torch.cuda.empty_cache()
+    log(f"rendered {len(need)} views; GPU memory in use before loading SAM 2: "
+        f"{torch.cuda.memory_allocated() / 2**20:.0f} MB")
+
+    # Stage 2: SAM 2 on every view without cached masks.
+    view_paths = {c.id: views_dir / f"{c.id}.png" for c in cams}
+    with stage("sam2", run.stages):
+        counts = run_masks({vid: p for vid, p in view_paths.items()
+                            if p.exists() or (run.run_dir / "masks" / f"{vid}.npz").exists()},
+                           run.run_dir, lambda: build_generator(cfg), cfg.masks.min_pixels, log=log)
+    summary = summarise_cached(run.run_dir, [c.id for c in cams])
+    log(f"{summary}")
+    run.write_metrics({**counts, **summary, "checkpoint_sha256": sha256_file(checkpoint_path(cfg))})
+    run.write_provenance(cfg.to_dict(), input_files=[splat, cameras])
+    run.close()
+
+
+def coverage(
+    splat: tyro.conf.Positional[Path],
+    cameras: Path,
+    config: Path | None = None,
+    run_dir: Path | None = None,
+    override: list[str] = [],
+) -> None:
+    """How well do these cameras cover the splat? Writes coverage.json and two gap maps.
+
+    A Gaussian is "seen" in a view if it contributes at least `voting.eps` blending weight.
+    """
+    _require_cuda()
+    import json
+
+    from seg3d.render import GpuSplat
+
+    cfg = load_config(config, override)
+    run = RunLog(run_dir or default_run_dir("coverage"), "coverage")
+    cams = load_cameras(cameras)
+    with stage("load", run.stages):
+        scene = SplatScene.from_ply(splat)
+        gpu = GpuSplat.from_scene(scene)
+    geom = scene_geometry(scene, cfg)
+    with stage("coverage", run.stages):
+        report, counts = coverage_report(scene, gpu, cams, geom, cfg, cfg.voting.eps)
+        coverage_maps(scene, counts, geom, run.run_dir / "coverage")
+
+    def pct(d):
+        return " ".join(f">={k}: {d[f'at_least_{k}']:.1%}" for k in (1, 2, 3, 5, 10))
+
+    lines = [f"{len(cams)} views, Gaussian counted as seen above weight {cfg.voting.eps}",
+             f"all Gaussians          {pct(report['all'])}",
+             f"inside the room box    {pct(report['inside_box'])}",
+             f"top 10% by opacity     {pct(report['top_opacity_inside_box'])}",
+             f"the rest (inside box)  {pct(report['rest_inside_box'])}"]
+    lines += [f"{k:<22} {pct(v)}" for k, v in report["height_band_inside_box"].items()]
+    spread = report["view_spread_R_for_gaussians_seen_at_least_twice"]
+    lines.append(f"views of one Gaussian look from nearly the same direction (R > 0.98): "
+                 f"{spread['fraction_nearly_same_direction_R_above_0.98']:.1%}; median R {spread['median']}")
+    text = "\n".join(lines)
+    print(text)
+    run.log(text)
+    run.write_metrics(report)
+    run.write_provenance(cfg.to_dict(), input_files=[splat, cameras])
+    run.close()
+
+
 COMMANDS = {
     "inspect": inspect,
     "roundtrip": roundtrip,
     "export-ply": export_ply,
+    "cameras": cameras,
+    "render": render,
+    "coverage": coverage,
+    "masks": masks,
 }
 
 

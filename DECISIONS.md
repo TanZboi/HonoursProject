@@ -288,3 +288,60 @@ All 4,631,445 Gaussians, 960 px renders, same seed.
   Camera "heights" are measured along -y, so they are relative to a slightly sloping floor. Coverage is
   unaffected in practice, but a fitted floor plane (SPEC A8) would be the proper fix if it matters later.
 - **Decided by:** Claude Code (proposed); a report only, no thresholds changed.
+
+## M3 part 3a: SAM 2 masks (9 December 2026)
+Only 3a of M3 is done so far (masks). Voting (3b), merging (3c), post-processing (3d) and the report (3e) are not started.
+
+### D3.1 SAM 2.1 large checkpoint, and one extra dependency
+- **Decision:** `sam2.1_hiera_large.pt` (SPEC A7) was downloaded from Meta's public file server into
+  `checkpoints/` (git-ignored). It is 898,083,611 bytes, SHA-256
+  `2647878d5dfa5098f2f8649825738a9345572bae2d4350a2468587ece47dd318`; every masks run records that hash in
+  `metrics.json`. The first download dropped at 464 MB and was resumed. SAM 2's mask generator needs
+  `cv2` (OpenCV), which was not installed, so `opencv-python-headless` (Apache-2.0) was added to the `gpu`
+  extras in `pyproject.toml` and to `THIRD_PARTY_NOTICES.md`. Its wheel bundles FFmpeg, which is LGPL (not
+  GPL, so allowed by SPEC 3.2 rule 2), noted there.
+- **Decided by:** Claude Code (proposed), following SPEC A7; **bill to confirm** the extra dependency.
+
+### D3.2 How the masks stage is organised
+- **Decision:** `seg3d masks <splat> --cameras <json>` first renders every view that needs masks with
+  the splat on the GPU, saves them as PNGs, frees the splat, and only then loads SAM 2. The log records
+  GPU memory in use at that point (11 MB), so SPEC's rule "SAM 2 and the splat must not share the GPU" is
+  visible in every run. Masks are cached one file per view (`masks/<view_id>.npz` with `ids` uint16 and
+  `meta`, a table with columns visible pixels, predicted IoU, stability score, mask pixels) and written to
+  a temporary file then renamed, so a killed run never leaves a half-written file. Rerunning skips cached
+  views, and does not even load SAM 2 if everything is cached. An overlay JPEG per view is written for
+  eyeballing.
+- **Painting order (SPEC 3a, to record):** masks are painted largest first so smaller masks end up on top
+  (a table, then the teapot on it). A mask with fewer than `masks.min_pixels` (200) visible pixels after
+  painting is dropped; its pixels become 0 ("no mask") rather than reverting to the mask beneath. The
+  survivors are renumbered 1..K. Mask granularity is a likely ablation factor.
+- **Settings used (spec defaults, untuned):** points_per_side 32, pred_iou_thresh 0.8, stability_score_thresh
+  0.92, min_mask_region_area 200, min_pixels 200, bf16 off (default precision).
+- **Decided by:** Claude Code (proposed), following SPEC 3a.
+
+### D3.3 One SAM 2 warning left as it is
+- SAM 2 prints that its optional compiled extension (`sam2._C`) is missing and that it is "skipping the
+  post-processing step". This is SAM 2's own hole-filling step in its mask post-processing; the SAM 2
+  authors say it does not affect results in most cases. The `min_mask_region_area` clean-up (OpenCV) does run.
+  Not investigated further. Noted so the report can say what was and was not used.
+- **Decided by:** Claude Code (proposed).
+
+### Results: 100 RBB-335 views (`runs/masks-rbb335-100/`)
+| Quantity | Value |
+|---|---|
+| Views | 100 (the `cameras-rbb335` set; 3 were done by an earlier smoke test and skipped on resume, 97 generated) |
+| SAM 2 time | 468 s for 97 views = about 4.8 s per view, peak GPU 3.5 GB (budget 10 GB) |
+| Rendering the views | 37 s, peak GPU 2.0 GB |
+| Masks per view (after painting and dropping) | mean 48.7, median 47, min 1, max 102 |
+| Views by masks per view: 0-4 / 5-9 / 10-19 / 20-39 / 40-59 / 60-79 / 80-119 | 7 / 7 / 6 / 21 / 19 / 19 / 21 |
+| Mean share of pixels inside some mask | 72.3% |
+
+- **What the overlays show.** On normal views SAM 2 separates monitors, PC towers, chairs, desks, each wall
+  poster and the items on it, ceiling tiles, sockets and wall panels. Views with only a few masks are mostly
+  close-ups of plain wall or floor, where one large mask is the right answer, plus a few views dominated by
+  haze (floaters), e.g. view_0042 where only 1% of pixels end up in any mask. About 20 of 100 views have
+  fewer than 20 masks. They are harmless but add little; skipping views with very few masks is an option
+  later, not done.
+- **Tests:** painting order, dropping and renumbering, cache round trip, no temporary files left, fake-SAM
+  resume (T3.5 logic), and a real test that starts `seg3d masks` on toy views, kills it, and reruns it
+  (T3.5), which also checks the splat was off the GPU before SAM 2 loaded.
