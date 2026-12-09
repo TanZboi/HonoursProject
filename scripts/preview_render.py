@@ -153,7 +153,7 @@ def contact_sheet(images, columns: int = 4, thumb_width: int = 480) -> Image.Ima
 def main() -> None:
     parser = argparse.ArgumentParser(description="Quick preview renders of a splat (demo, not M2).")
     parser.add_argument("splat", type=Path)
-    parser.add_argument("--up", default="auto", help="auto, x, -x, y, -y, z or -z")
+    parser.add_argument("--up", default="auto", help="auto, x, -x, y, -y, z or -z; write negatives as --up=-y")
     parser.add_argument("--views", type=int, default=8, help="views per ring")
     parser.add_argument("--elevation", type=float, default=30.0, help="orbit camera elevation, degrees")
     parser.add_argument("--fov", type=float, default=70.0, help="horizontal field of view, degrees")
