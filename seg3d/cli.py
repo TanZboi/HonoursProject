@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+import sys
+import tempfile
 from pathlib import Path
 from typing import Annotated
 
@@ -9,8 +11,9 @@ import tyro
 from scipy.special import expit  # numerically stable sigmoid
 
 from seg3d.config import load_config
-from seg3d.io.ply import read_ply, sh_degree_from_properties
-from seg3d.utils.runlog import RunLog
+from seg3d.io.ply import bitwise_differences, read_ply, read_ply_file, sh_degree_from_properties
+from seg3d.scene import SplatScene
+from seg3d.utils.runlog import RunLog, sha256_file
 from seg3d.utils.timing import stage
 
 # Properties a standard 3DGS PLY contains. Anything else is reported as "extra".
@@ -116,8 +119,89 @@ def inspect(
         run.close()
 
 
+def roundtrip(
+    splat: tyro.conf.Positional[Path],
+    config: Path | None = None,
+    run_dir: Path | None = None,
+    out: Path | None = None,
+) -> None:
+    """Load, save, reload and compare. Exits with status 1 on any difference.
+
+    The copy is written to `out` if given, otherwise to a temporary folder that is deleted.
+    """
+    cfg = load_config(config)
+    timings: dict = {}
+    with stage("load", timings):
+        scene = SplatScene.from_ply(splat)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = out if out is not None else Path(tmp) / "roundtrip.ply"
+        with stage("save", timings):
+            scene.save(copy)
+        with stage("reload", timings):
+            again = read_ply_file(copy)  # rows only: the tensors are not needed to compare
+
+        sha_in, sha_out = sha256_file(splat), sha256_file(copy)
+        problems = bitwise_differences(scene.raw, again.vertex)
+        if sha_in != sha_out:
+            problems.insert(0, "saved file is not byte-identical to the input")
+
+    lines = [
+        f"File:         {splat}",
+        f"Gaussians:    {len(scene.raw):,}",
+        f"SHA-256 in:   {sha_in}",
+        f"SHA-256 out:  {sha_out}",
+        f"Load time:    {timings['load']['wall_s']:.2f} s",
+        f"Save time:    {timings['save']['wall_s']:.2f} s",
+        "Result:       " + ("IDENTICAL" if not problems else "DIFFERENT"),
+    ] + [f"  - {p}" for p in problems]
+    text = "\n".join(lines)
+    print(text)
+
+    if run_dir is not None:
+        run = RunLog(run_dir, "roundtrip")
+        run.stages = timings
+        run.log(text)
+        run.write_metrics({"identical": not problems, "problems": problems,
+                           "sha256_in": sha_in, "sha256_out": sha_out, "count": int(len(scene.raw))})
+        run.write_provenance(cfg.to_dict(), input_files=[splat])
+        run.close()
+    if problems:
+        sys.exit(1)
+
+
+def export_ply(
+    splat: tyro.conf.Positional[Path],
+    labels: Path,
+    out: Path,
+    config: Path | None = None,
+    run_dir: Path | None = None,
+) -> None:
+    """Write a copy of the splat with an extra `object_id` property from a labels .npy file."""
+    cfg = load_config(config)
+    timings: dict = {}
+    with stage("load", timings):
+        scene = SplatScene.from_ply(splat)
+    ids = np.load(labels)
+    if ids.shape != (len(scene.raw),):
+        raise SystemExit(f"labels has shape {ids.shape}, expected ({len(scene.raw)},) to match the splat")
+    with stage("save", timings):
+        scene.save(out, extra={"object_id": ids.astype(np.int32)})
+    print(f"Wrote {out} with object_id for {len(ids):,} Gaussians")
+
+    if run_dir is not None:
+        run = RunLog(run_dir, "export-ply")
+        run.stages = timings
+        run.log(f"exported {out}")
+        run.write_metrics({"count": int(len(ids)), "output": str(out)})
+        run.write_provenance(cfg.to_dict(), input_files=[splat, labels])
+        run.close()
+
+
 COMMANDS = {
     "inspect": inspect,
+    "roundtrip": roundtrip,
+    "export-ply": export_ply,
 }
 
 
