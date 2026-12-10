@@ -1,0 +1,15 @@
+[17:01:36] up = [0.0, -1.0, 0.0], box lo = [-4.42, -4.93, -1.8], hi = [5.32, 4.04, 1.26] (up-aligned frame), room height = 3.06
+[17:01:38] candidates: 864 interior, 300 orbit
+[17:01:42]   filtered 100/864
+[17:01:42]   filtered 200/864
+[17:01:44]   filtered 300/864
+[17:01:47]   filtered 400/864
+[17:01:49]   filtered 500/864
+[17:01:52]   filtered 600/864
+[17:01:55]   filtered 700/864
+[17:01:58]   filtered 800/864
+[17:01:59] interior: 675/864 candidates pass the filter {'coverage': 0, 'near': 184, 'centre': 24, 'any': 189}
+[17:02:03]   filtered 100/300
+[17:02:07]   filtered 200/300
+[17:02:12]   filtered 300/300
+[17:02:12] orbit: 215/300 candidates pass the filter {'coverage': 0, 'near': 78, 'centre': 37, 'any': 85}

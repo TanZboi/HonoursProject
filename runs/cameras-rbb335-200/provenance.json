@@ -1,0 +1,131 @@
+{
+  "command": "cameras",
+  "created": "2026-12-09T17:02:18",
+  "inputs": {
+    "data/rbb335.ply": {
+      "sha256": "d59259757f72d1f70173b82621f7a989c57b554af81ebcd09abe1c5939892e61"
+    }
+  },
+  "config": {
+    "seed": 0,
+    "scene": {
+      "up": [
+        0,
+        -1,
+        0
+      ]
+    },
+    "render": {
+      "long_side": 960,
+      "max_batch": 1,
+      "bg_rgb": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "bg_values": 0.0,
+      "channel_chunk": 64
+    },
+    "cameras": {
+      "n_views": 200,
+      "interior_fraction": 0.7,
+      "margin": 0.1,
+      "height_range": [
+        0.3,
+        0.8
+      ],
+      "yaws": 8,
+      "pitches_deg": [
+        -20.0,
+        0.0,
+        15.0
+      ],
+      "orbit_radii": [
+        0.6,
+        0.9
+      ],
+      "fov_deg": 70.0,
+      "filter_long_side": 160,
+      "min_coverage": 0.85,
+      "min_depth": 0.15,
+      "max_near_fraction": 0.05,
+      "oversample": 5,
+      "box_quantile": 0.01,
+      "target_top_fraction": 0.1,
+      "centre_radius": 0.05,
+      "max_centre_mass": 50.0,
+      "exclude_radius": 0.3,
+      "exclude_angle_deg": 20.0
+    },
+    "masks": {
+      "model": "sam2.1_hiera_large",
+      "points_per_side": 32,
+      "pred_iou_thresh": 0.8,
+      "stability_score_thresh": 0.92,
+      "min_mask_region_area": 200,
+      "min_pixels": 200
+    },
+    "voting": {
+      "eps": 0.001,
+      "merge_thresh": 0.5,
+      "min_share": 0.4,
+      "min_views": 2
+    },
+    "post": {
+      "min_gaussians": 200,
+      "knn": 16,
+      "max_dist": 0.25
+    },
+    "train": {
+      "loss": "contrastive",
+      "dim": 16,
+      "long_side": 480,
+      "batch_pixels": 4096,
+      "temperature": 0.1,
+      "margin_same": 0.1,
+      "margin_diff": 0.5,
+      "smooth_weight": 0.1,
+      "smooth_samples": 100000,
+      "smooth_knn": 16,
+      "lr": 0.01,
+      "iters": 10000,
+      "log_every": 100,
+      "ckpt_every": 1000
+    },
+    "cluster": {
+      "method": "hdbscan",
+      "max_samples": 300000,
+      "min_cluster_size": 100,
+      "min_sim": 0.5
+    }
+  },
+  "seed": 0,
+  "git": {
+    "commit": "7195c75c1e2a3e7a931b1d838b05d9a40fee3545",
+    "dirty": true
+  },
+  "versions": {
+    "python": "3.12.3",
+    "seg3d": "0.0.1",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.9.1",
+    "torch": "2.15.0",
+    "gsplat": "1.5.3",
+    "SAM-2": "1.0"
+  },
+  "stages": {
+    "load": {
+      "wall_s": 12.0384,
+      "peak_gpu_mb": 1044.38134765625
+    },
+    "cameras": {
+      "wall_s": 41.8941,
+      "peak_gpu_mb": 1500.66357421875
+    },
+    "previews": {
+      "wall_s": 9.4344,
+      "peak_gpu_mb": 1988.52685546875
+    }
+  }
+}

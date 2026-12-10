@@ -1,0 +1,36 @@
+{
+  "command": "cameras",
+  "n_candidates": {
+    "interior": 864,
+    "orbit": 300
+  },
+  "rejected": {
+    "interior": {
+      "coverage": 0,
+      "near": 184,
+      "centre": 24,
+      "any": 189
+    },
+    "orbit": {
+      "coverage": 0,
+      "near": 78,
+      "centre": 37,
+      "any": 85
+    }
+  },
+  "survivors": {
+    "interior": 675,
+    "orbit": 215
+  },
+  "shortfall": {
+    "interior": 0,
+    "orbit": 0
+  },
+  "n_selected": 200,
+  "up": [
+    0.0,
+    -1.0,
+    0.0
+  ],
+  "room_height": 3.0580022164033385
+}

@@ -1,0 +1,13 @@
+{
+  "command": "vote-weights",
+  "n_views": 100,
+  "generated": 97,
+  "eps": 0.001,
+  "weights_per_view": {
+    "mean": 609033,
+    "min": 3317,
+    "max": 1839791
+  },
+  "total_weights": 60903330,
+  "votes_folder_mb": 340.3
+}

@@ -1,0 +1,19 @@
+{
+  "n_views": 100,
+  "share_of_weight_on_unmasked_pixels": 0.2778,
+  "weighted_mean_purity": 0.7875,
+  "gaussian_view_pairs": 46768175,
+  "pairs_with_purity_below_0.8": 0.0909,
+  "purity_percentiles_unweighted": {
+    "p5": 0.66,
+    "p25": 1.0,
+    "p50": 1.0
+  },
+  "gaussians_with_a_weight_in_at_least_k_views": {
+    "1": 0.9972,
+    "2": 0.9883,
+    "3": 0.9719,
+    "5": 0.9035,
+    "10": 0.5557
+  }
+}
